@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 CUSTOM_BASE_URL_PRESET = "__custom__"
-MINIMAX_TEXT_MODELS = ("MiniMax-M3.1-Flash", "MiniMax-M3")
+MINIMAX_TEXT_MODELS = ("MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3")
 
 
 @dataclass(frozen=True)

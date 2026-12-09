@@ -24,7 +24,7 @@ class MiniMaxTextCompatibilityTests(unittest.TestCase):
     """Exercise the existing public helpers without requiring an inference client."""
 
     @patch("acestep.text_tasks.external_lm_model_discovery.request.urlopen")
-    def test_official_presets_offer_flash_then_m3_without_discovery_http(self, urlopen) -> None:
+    def test_official_presets_offer_current_models_without_discovery_http(self, urlopen) -> None:
         """Both protocols and regions expose the same maintained model choices."""
 
         for provider in ("minimax", "minimax_anthropic"):
@@ -42,7 +42,7 @@ class MiniMaxTextCompatibilityTests(unittest.TestCase):
                         base_url=endpoint + "/",
                         api_key="test-key",
                     )
-                    self.assertEqual(models, ["MiniMax-M3.1-Flash", "MiniMax-M3"])
+                    self.assertEqual(models, ["MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3"])
         urlopen.assert_not_called()
 
     def test_serialized_requests_preserve_model_protocol_and_token_limit(self) -> None:
@@ -51,7 +51,7 @@ class MiniMaxTextCompatibilityTests(unittest.TestCase):
         for provider in ("minimax", "minimax_anthropic"):
             profile = get_external_provider_profile(provider)
             for region, endpoint in profile.base_url_presets:
-                for model in ("MiniMax-M3.1-Flash", "MiniMax-M3"):
+                for model in ("MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3"):
                     with self.subTest(provider=provider, region=region, model=model):
                         payload, headers = build_request_for_protocol(
                             protocol=profile.protocol,
