@@ -14,6 +14,7 @@ from acestep.text_tasks.external_ai_request_helpers import (
 from acestep.text_tasks.external_lm_model_discovery import discover_external_models
 from acestep.text_tasks.external_lm_providers import (
     build_external_model_choice,
+    get_external_base_url_preset_value,
     get_external_provider_profile,
 )
 from acestep.text_tasks.external_lm_runtime_store import (
@@ -138,24 +139,50 @@ class MiniMaxTextCompatibilityTests(unittest.TestCase):
                     )
 
     @patch("acestep.text_tasks.external_lm_model_discovery.request.urlopen")
+    def test_mainland_sdk_bases_select_matching_endpoints_without_http(self, urlopen) -> None:
+        """The documented SDK roots resolve to the corresponding China request presets."""
+
+        for provider, root, suffix in (
+            ("minimax", "https://api.minimax.cn/v1", "/chat/completions"),
+            ("minimax_anthropic", "https://api.minimax.cn/anthropic", "/v1/messages"),
+        ):
+            profile = get_external_provider_profile(provider)
+            for base in (root, root + "/", root + suffix):
+                with self.subTest(provider=provider, base=base):
+                    self.assertEqual(
+                        get_external_base_url_preset_value(provider, base), root + suffix
+                    )
+                    models = discover_external_models(
+                        provider=provider, protocol=profile.protocol, base_url=base, api_key=""
+                    )
+                    self.assertIn("MiniMax-M4", models)
+        urlopen.assert_not_called()
+
+    @patch("acestep.text_tasks.external_lm_model_discovery.request.urlopen")
     def test_custom_endpoint_discovery_keeps_gateway_models_and_auth(self, urlopen) -> None:
         """The maintained catalog does not override custom gateways' model lists."""
 
         urlopen.return_value.__enter__.return_value.read.return_value = (
             b'{"data": [{"id": "private-model-alias"}]}'
         )
-        for provider in ("minimax", "minimax_anthropic"):
+        for provider, base in (
+            ("minimax", "https://gateway.example.invalid/v1"),
+            ("minimax_anthropic", "https://gateway.example.invalid/v1"),
+            ("minimax", "https://api.minimax.cn.example.invalid/v1"),
+            ("minimax", "https://api.minimax.cn/custom/v1"),
+            ("minimax", "http://api.minimax.cn/v1"),
+        ):
             profile = get_external_provider_profile(provider)
-            with self.subTest(provider=provider):
+            with self.subTest(provider=provider, base=base):
                 models = discover_external_models(
                     provider=provider,
                     protocol=profile.protocol,
-                    base_url="https://gateway.example.invalid/v1",
+                    base_url=base,
                     api_key="test-key",
                 )
                 self.assertEqual(models, ["private-model-alias"])
                 request = urlopen.call_args.args[0]
-                self.assertEqual(request.full_url, "https://gateway.example.invalid/v1/models")
+                self.assertEqual(request.full_url, base + "/models")
                 self.assertEqual(request.get_method(), "GET")
                 if profile.protocol == "anthropic_messages":
                     self.assertEqual(request.get_header("X-api-key"), "test-key")

@@ -7,7 +7,11 @@ from collections import OrderedDict
 from typing import Any
 from urllib import error, parse, request
 
-from .external_lm_providers import MINIMAX_TEXT_MODELS, get_external_provider_profile
+from .external_lm_providers import (
+    CUSTOM_BASE_URL_PRESET,
+    MINIMAX_TEXT_MODELS,
+    get_external_base_url_preset_value,
+)
 
 
 class ExternalModelDiscoveryError(RuntimeError):
@@ -31,10 +35,11 @@ def discover_external_models(
         )
 
     provider_token = (provider or "").strip().lower()
-    if provider_token in {"minimax", "minimax_anthropic"}:
-        profile = get_external_provider_profile(provider_token)
-        if base_url.strip().rstrip("/") in {url for _, url in profile.base_url_presets}:
-            return list(MINIMAX_TEXT_MODELS)
+    if (
+        provider_token in {"minimax", "minimax_anthropic"}
+        and get_external_base_url_preset_value(provider_token, base_url) != CUSTOM_BASE_URL_PRESET
+    ):
+        return list(MINIMAX_TEXT_MODELS)
 
     candidate_urls = _build_model_list_urls(
         provider=provider,

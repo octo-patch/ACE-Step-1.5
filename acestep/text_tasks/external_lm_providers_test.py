@@ -50,10 +50,12 @@ class ExternalLmProvidersTests(unittest.TestCase):
         anthropic_presets = dict(get_external_base_url_preset_choices("minimax_anthropic"))
 
         self.assertIn("https://api.minimax.io/v1/chat/completions", openai_presets.values())
+        self.assertIn("https://api.minimax.cn/v1/chat/completions", openai_presets.values())
         self.assertIn("https://api.minimaxi.com/v1/chat/completions", openai_presets.values())
         self.assertIn(
             "https://api.minimax.io/anthropic/v1/messages", anthropic_presets.values()
         )
+        self.assertIn("https://api.minimax.cn/anthropic/v1/messages", anthropic_presets.values())
         self.assertIn(
             "https://api.minimaxi.com/anthropic/v1/messages", anthropic_presets.values()
         )

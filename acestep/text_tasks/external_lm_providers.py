@@ -66,7 +66,8 @@ _EXTERNAL_PROVIDER_PROFILES: dict[str, ExternalProviderProfile] = {
         secret_file_name="minimax_api_key.enc",
         base_url_presets=(
             ("Global chat completions", "https://api.minimax.io/v1/chat/completions"),
-            ("Mainland China chat completions", "https://api.minimaxi.com/v1/chat/completions"),
+            ("Mainland China chat completions", "https://api.minimax.cn/v1/chat/completions"),
+            ("Mainland China (legacy)", "https://api.minimaxi.com/v1/chat/completions"),
         ),
     ),
     "minimax_anthropic": ExternalProviderProfile(
@@ -81,7 +82,8 @@ _EXTERNAL_PROVIDER_PROFILES: dict[str, ExternalProviderProfile] = {
         secret_file_name="minimax_api_key.enc",
         base_url_presets=(
             ("Global Anthropic messages", "https://api.minimax.io/anthropic/v1/messages"),
-            ("Mainland China Anthropic messages", "https://api.minimaxi.com/anthropic/v1/messages"),
+            ("Mainland China Anthropic messages", "https://api.minimax.cn/anthropic/v1/messages"),
+            ("Mainland China (legacy)", "https://api.minimaxi.com/anthropic/v1/messages"),
         ),
     ),
     "claude": ExternalProviderProfile(
@@ -163,7 +165,13 @@ def get_external_base_url_preset_value(provider: str | None, base_url: str | Non
 
     profile = get_external_provider_profile(provider)
     normalized_base_url = (base_url or "").strip()
+    candidates = {normalized_base_url}
+    if profile.provider_id in {"minimax", "minimax_anthropic"}:
+        # MiniMax documents SDK roots; ACE-Step presets store full request endpoints.
+        root = normalized_base_url.rstrip("/")
+        suffix = "/chat/completions" if profile.protocol == "openai_chat" else "/v1/messages"
+        candidates.update((root, root + suffix))
     for _, preset_value in profile.base_url_presets:
-        if preset_value == normalized_base_url:
+        if preset_value in candidates:
             return preset_value
     return CUSTOM_BASE_URL_PRESET
