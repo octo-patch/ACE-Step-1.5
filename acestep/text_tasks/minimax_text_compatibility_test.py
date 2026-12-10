@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import unittest
 from unittest.mock import patch
 
@@ -45,8 +46,9 @@ class MiniMaxTextCompatibilityTests(unittest.TestCase):
                     self.assertEqual(models, ["MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3"])
         urlopen.assert_not_called()
 
+    @patch.dict(os.environ, {"ACESTEP_ANTHROPIC_VERSION": "test-version"})
     def test_serialized_requests_preserve_model_protocol_and_token_limit(self) -> None:
-        """Serialize real helper output for both models, protocols, and regions."""
+        """Serialize requests for each model, protocol, and region with a tight formatting budget."""
 
         for provider in ("minimax", "minimax_anthropic"):
             profile = get_external_provider_profile(provider)
@@ -67,22 +69,49 @@ class MiniMaxTextCompatibilityTests(unittest.TestCase):
                         wire = json.loads(json.dumps(payload).encode("utf-8"))
                         self.assertEqual(wire["model"], model)
                         self.assertEqual(wire["max_tokens"], 768)
-                        self.assertNotIn("thinking", wire)
-                        self.assertNotIn("reasoning_effort", wire)
-                        self.assertNotIn("output_config", wire)
                         self.assertNotIn("tools", wire)
                         self.assertNotIn("stream", wire)
                         self.assertEqual(headers["Content-Type"], "application/json")
                         if profile.protocol == "anthropic_messages":
                             self.assertEqual(headers["x-api-key"], "test-key")
-                            self.assertEqual(headers["anthropic-version"], "2023-06-01")
+                            self.assertEqual(headers["anthropic-version"], "test-version")
+                            self.assertNotIn("thinking", wire)
+                            self.assertNotIn("reasoning_effort", wire)
+                            effort = {"effort": "low"} if model != "MiniMax-M3" else None
+                            self.assertEqual(wire.get("output_config"), effort)
                             self.assertEqual(wire["messages"][0]["role"], "user")
                             self.assertIn("system", wire)
                             self.assertNotIn("response_format", wire)
                         else:
                             self.assertEqual(headers["Authorization"], "Bearer test-key")
+                            self.assertNotIn("output_config", wire)
+                            if model == "MiniMax-M3":
+                                self.assertEqual(wire["thinking"], {"type": "disabled"})
+                                self.assertNotIn("reasoning_effort", wire)
+                            else:
+                                self.assertNotIn("thinking", wire)
+                                self.assertEqual(wire["reasoning_effort"], "low")
                             self.assertEqual(wire["messages"][0]["role"], "system")
                             self.assertEqual(wire["response_format"], {"type": "json_object"})
+
+    def test_normal_planning_requests_keep_provider_thinking_defaults(self) -> None:
+        """An ordinary planning request must retain the model's default effort."""
+
+        for provider in ("minimax", "minimax_anthropic"):
+            profile = get_external_provider_profile(provider)
+            for model in ("MiniMax-M3", "MiniMax-M3.1-Flash", "MiniMax-M4"):
+                with self.subTest(provider=provider, model=model):
+                    payload, _ = build_request_for_protocol(
+                        protocol=profile.protocol,
+                        provider=provider,
+                        api_key="test-key",
+                        model=model,
+                        messages=build_planning_messages("Piano"),
+                        base_url=profile.base_url_presets[0][1],
+                    )
+                    self.assertNotIn("thinking", payload)
+                    self.assertNotIn("reasoning_effort", payload)
+                    self.assertNotIn("output_config", payload)
 
     @patch("acestep.text_tasks.external_lm_runtime_store.load_all_external_lm_runtime_settings")
     def test_explicit_saved_models_are_not_replaced(self, load_settings) -> None:
